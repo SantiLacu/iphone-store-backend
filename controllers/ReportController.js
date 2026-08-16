@@ -118,10 +118,11 @@ const ReportController = {
   exportReport: async (req, res, next) => {
     try {
       const { reportType, startDate, endDate } = req.query;
+      let normalizedType = reportType.toLowerCase().replace(/[-_]/g, '');
 
       let data;
 
-      switch (reportType.toLowerCase()) {
+      switch (normalizedType) {
         case 'netprofit':
           data = [await ReportService.getNetProfit(startDate, endDate)];
           break;

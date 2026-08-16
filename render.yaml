@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: iphone-store-backend
+    runtime: node
+    plan: free
+    build:
+      command: npm install
+    start: npm start
+    envVars:
+      - key: DB_CONNECTION_STRING
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: PORT
+        value: "10000"
+      - key: FRONTEND_URL
+        value: "http://localhost:5173"
+    healthCheck:
+      path: /api/health
+    autoDeploy: true
