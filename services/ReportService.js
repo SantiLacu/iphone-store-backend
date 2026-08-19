@@ -33,35 +33,49 @@ const ReportService = {
     };
   },
 
-  // Get gross profit (revenue - item discounts)
+  // Get gross profit (revenue - item costs)
   getGrossProfit: async (startDate, endDate) => {
     // Get all sales in date range
     const sales = await Sale.findByDateRange(startDate, endDate);
     let totalRevenue = 0;
-    let totalDiscounts = 0;
+    let totalCosts = 0;
     let totalItems = 0;
 
     for (const sale of sales) {
       totalRevenue += parseFloat(sale.total_amount);
 
-      // Get sale items to calculate discounts
+      // Get sale items to calculate costs
       const items = await SaleItem.findBySaleId(sale.id);
 
       for (const item of items) {
         totalItems++;
-        totalDiscounts += parseFloat(item.discount_amount || 0);
+        // Use the cost snapshot from the sale item (capturado al momento de la venta)
+        // Si no hay costo registrado, mostramos como "sin datos" en lugar de asumir 0
+        const itemCost = item.cost !== undefined && item.cost !== null ? parseFloat(item.cost) : null;
+        if (itemCost !== null) {
+          totalCosts += itemCost * item.quantity;
+        }
+        // Si itemCost es null, no lo includo en el total de costos para no distorsionar
       }
     }
 
-    const grossProfit = totalRevenue - totalDiscounts;
+    // Calcular gross profit solo si hay datos de costo
+    let grossProfit;
+    if (totalItems > 0 && totalCosts > 0) {
+      grossProfit = totalRevenue - totalCosts;
+    } else {
+      // No hay datos de costo suficientes - retornamos null y la UI lo mostrará como "sin datos"
+      grossProfit = null;
+    }
 
     return {
       revenue: totalRevenue,
-      discounts: totalDiscounts,
-      grossProfit,
+      costs: totalCosts,
+      grossProfit,  // Puede ser null si no hay datos de costo
       period: { startDate, endDate },
       salesCount: sales.length,
-      itemsCount: totalItems
+      itemsCount: totalItems,
+      hasCostData: totalCosts > 0  // Flag para la UI
     };
   },
 
@@ -121,14 +135,15 @@ const ReportService = {
         break;
 
       case 'grossprofit':
-        headers = ['Periodo', 'Ingresos', 'Descuentos', 'Utilidad Bruta', 'Conteo de Ventas', 'Conteo de Artículos'];
+        headers = ['Periodo', 'Ingresos', 'Costos', 'Utilidad Bruta', 'Conteo de Ventas', 'Conteo de Artículos', 'Tiene Datos de Costo'];
         rows = data.map(item => [
           `${item.period.startDate} a ${item.period.endDate}`,
           item.revenue.toFixed(2),
-          item.discounts.toFixed(2),
-          item.grossProfit.toFixed(2),
+          item.costs.toFixed(2),
+          item.grossProfit !== null ? item.grossProfit.toFixed(2) : 'Sin datos',
           item.salesCount,
-          item.itemsCount
+          item.itemsCount,
+          item.hasCostData ? 'Sí' : 'No'
         ]);
         break;
 
@@ -166,6 +181,91 @@ const ReportService = {
     ];
 
     return csvRows.join('\n');
+  },
+
+  // Export complete sales history with items (row per product)
+  // Returns: Array of sale items with cost snapshot for CSV export
+  getSalesHistory: async () => {
+    // Get ALL sales with items - NO date filter for complete history
+    const query = `
+      SELECT
+        s.id as sale_id,
+        s.created_at,
+        s.sale_number,
+        si.product_id,
+        si.quantity,
+        si.unit_price,
+        si.cost as cost_snapshot,
+        p.name as product_name,
+        p.sku
+      FROM sales s
+      JOIN sale_items si ON s.id = si.sale_id
+      JOIN products p ON si.product_id = p.id
+      ORDER BY s.created_at DESC, si.id ASC;
+    `;
+
+    const pool = require('../config/database');
+    const result = await pool.query(query);
+    return result.rows;
+  },
+
+  // Export sales history to CSV with columns: Fecha, Producto, Costo, Precio, Ganancia
+  exportSalesHistoryToCsv: async () => {
+    const items = await ReportService.getSalesHistory();
+
+    // Headers: Fecha, Producto, Costo, Precio, Ganancia
+    const headers = ['Fecha', 'Producto', 'Costo', 'Precio', 'Ganancia'];
+    const rows = [];
+
+    for (const item of items) {
+      const fecha = new Date(item.created_at).toLocaleDateString('es-AR', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+      const producto = item.product_name || 'Producto desconocido';
+
+      // Cost snapshot from sale moment (may be null for historical sales before Phase 4)
+      const costoRaw = item.cost_snapshot !== null && item.cost_snapshot !== undefined
+        ? parseFloat(item.cost_snapshot)
+        : null;
+
+      const precioRaw = parseFloat(item.unit_price);
+
+      // Format values - show N/D for historic sales without cost data
+      const costo = costoRaw !== null ? costoRaw.toFixed(2) : 'N/D';
+      const precio = precioRaw.toFixed(2);
+
+      // Calculate profit only if we have valid cost data
+      // For multiple quantity items: unit profit = unit_price - unit_cost
+      let ganancia;
+      if (costoRaw !== null) {
+        const unitProfit = precioRaw - costoRaw;
+        ganancia = unitProfit.toFixed(2);
+      } else {
+        ganancia = 'N/D';
+      }
+
+      rows.push([fecha, producto, costo, precio, ganancia]);
+    }
+
+    // Create CSV with UTF-8 BOM for Excel compatibility
+    const bom = '\uFEFF';
+    const csvRows = [
+      headers.join(','),
+      ...rows.map(row => row.map(cell => {
+        const cellStr = String(cell);
+        if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
+          return '"' + cellStr.replace(/"/g, '""') + '"';
+        }
+        return cellStr;
+      }).join(','))
+    ];
+
+    return bom + csvRows.join('\n');
   }
 };
 

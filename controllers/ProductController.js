@@ -28,8 +28,8 @@ const ProductController = {
 
   list: async (req, res, next) => {
     try {
-      const { category } = req.query;
-      const products = await ProductService.list(category);
+      const { category, forSales } = req.query;
+      const products = await ProductService.list(category, forSales === 'true');
       res.json({
         success: true,
         data: products

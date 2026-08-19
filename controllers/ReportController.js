@@ -150,6 +150,21 @@ const ReportController = {
     } catch (error) {
       next(error);
     }
+  },
+
+  // Export complete sales history to CSV (row per product)
+  exportSalesHistory: async (req, res, next) => {
+    try {
+      const csvContent = await ReportService.exportSalesHistoryToCsv();
+
+      const filename = `historico_ventas_${new Date().toISOString().split('T')[0]}.csv`;
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csvContent);
+    } catch (error) {
+      next(error);
+    }
   }
 };
 

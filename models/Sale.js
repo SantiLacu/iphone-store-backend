@@ -2,14 +2,27 @@ const pool = require('../config/database');
 
 const Sale = {
   // Create a new sale
-  create: async (saleData) => {
+create: async (saleData) => {
     const { sale_number, cashier_id, total_amount, payment_method, exchange_phone } = saleData;
+    
+    // Handle exchange_phone format: can be string "phone_model:price", object {model, discount_price}, or null
+    let exchangePhoneValue = exchange_phone;
+    if (exchange_phone && typeof exchange_phone === 'string' && exchange_phone.includes(':')) {
+      const [model, price] = exchange_phone.split(':');
+      exchangePhoneValue = { model, discount_price: parseFloat(price) };
+    } else if (exchange_phone && typeof exchange_phone === 'object') {
+      // Already an object with model and discount_price
+      exchangePhoneValue = exchange_phone;
+    } else {
+      exchangePhoneValue = null;
+    }
+
     const query = `
       INSERT INTO sales (sale_number, cashier_id, total_amount, payment_method, exchange_phone)
       VALUES ($1, $2, $3, $4, $5)
       RETURNING *;
     `;
-    const values = [sale_number, cashier_id, total_amount, payment_method, exchange_phone];
+    const values = [sale_number, cashier_id, total_amount, payment_method, exchangePhoneValue];
     const result = await pool.query(query, values);
     return result.rows[0];
   },
@@ -17,7 +30,7 @@ const Sale = {
   // Find all sales
   findAll: async () => {
     const query = `
-      SELECT s.*, u.name as cashier_name, u.email
+      SELECT s.*, u.email as cashier_name, u.email
       FROM sales s
       JOIN users u ON s.cashier_id = u.id
       ORDER BY s.created_at DESC;
@@ -52,7 +65,7 @@ const Sale = {
   // Find sales by cashier ID
   findByCashierId: async (cashierId) => {
     const query = `
-      SELECT s.*, u.name as cashier_name
+      SELECT s.*, u.email as cashier_name
       FROM sales s
       JOIN users u ON s.cashier_id = u.id
       WHERE s.cashier_id = $1
@@ -64,8 +77,20 @@ const Sale = {
 
   // Find sales by date range
   findByDateRange: async (startDate, endDate) => {
+    // If no date range provided, return all sales (no filter)
+    if (!startDate && !endDate) {
+      const query = `
+        SELECT s.*, u.email as cashier_name
+        FROM sales s
+        JOIN users u ON s.cashier_id = u.id
+        ORDER BY s.created_at DESC;
+      `;
+      const result = await pool.query(query);
+      return result.rows;
+    }
+
     const query = `
-      SELECT s.*, u.name as cashier_name
+      SELECT s.*, u.email as cashier_name
       FROM sales s
       JOIN users u ON s.cashier_id = u.id
       WHERE s.created_at BETWEEN $1 AND $2

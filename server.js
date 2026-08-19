@@ -18,6 +18,7 @@ const PORT = process.env.PORT || 3000;
 
 const allowedOrigins = [
   'http://localhost:5173',
+  'http://localhost:3000',
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
@@ -52,14 +53,23 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 
 // Serve frontend static files (after all API routes)
-app.use(express.static(path.join(__dirname, '../frontend/dist')));
+// Serve from frontend root to see live changes during development
+// Static files with no-cache for JS modules to avoid stale code in browser
+const staticOptions = { maxAge: 0 };
+app.use(express.static(path.join(__dirname, '../frontend'), staticOptions));
+
+// Serve modules directory for ES modules
+app.use('/modules', express.static(path.join(__dirname, '../frontend/modules'), staticOptions));
+
+// Serve styles directory
+app.use('/styles', express.static(path.join(__dirname, '../frontend/styles')));
 
 // SPA fallback — return index.html for all non-API routes
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) {
     return res.status(404).json({ success: false, message: 'API route not found' });
   }
-  res.sendFile(path.join(__dirname, '../frontend/dist/index.html'));
+  res.sendFile(path.join(__dirname, '../frontend/index.html'));
 });
 
 // Error handling middleware (must be last)

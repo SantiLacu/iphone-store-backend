@@ -2,8 +2,8 @@ const pool = require('../config/database');
 
 const SaleItem = {
   // Create a new sale item
-  create: async (saleItemData) => {
-    const { sale_id, product_id, quantity, unit_price, discount_amount } = saleItemData;
+create: async (saleItemData) => {
+    const { sale_id, product_id, quantity, unit_price, discount_amount, cost } = saleItemData;
     
     // First, verify the sale exists
     const saleQuery = 'SELECT * FROM sales WHERE id = $1;';
@@ -26,20 +26,22 @@ const SaleItem = {
       throw new Error('Stock insuficiente');
     }
     
-    // Create the sale item
+    // Use cost from sale item if provided, otherwise product's current cost, otherwise 0
+    const itemCost = cost !== undefined ? cost : (product.cost !== null ? product.cost : 0);
+    
+    // Create the sale item (include cost if provided)
     const insertQuery = `
-      INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, discount_amount)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, discount_amount, cost)
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING *;
     `;
-    const insertValues = [sale_id, product_id, quantity, unit_price, discount_amount];
+    const insertValues = [sale_id, product_id, quantity, unit_price, discount_amount, itemCost];
     const insertResult = await pool.query(insertQuery, insertValues);
     
     // Update product stock
     const stockUpdateQuery = `
       UPDATE products 
-      SET stock_quantity = stock_quantity - $1,
-          reorder_point = GREATEST(reorder_point, stock_quantity - $1)
+      SET stock_quantity = stock_quantity - $1
       WHERE id = $2
       RETURNING *;
     `;
@@ -48,10 +50,10 @@ const SaleItem = {
     // Create inventory movement record
     const movementQuery = `
       INSERT INTO inventory_movements (product_id, movement_type, quantity, reference_id)
-      VALUES ($1, 'SALE', -$2, $3)
+      VALUES ($1, 'SALE', $2, $3)
       RETURNING *;
     `;
-    await pool.query(movementQuery, [product_id, quantity, sale_id]);
+    await pool.query(movementQuery, [product_id, -quantity, sale_id]);
     
     return insertResult.rows[0];
   },
@@ -87,7 +89,7 @@ const SaleItem = {
   findByProductId: async (productId) => {
     const query = `
       SELECT si.*, s.sale_number, s.created_at as sale_date,
-             u.name as cashier_name
+             u.email as cashier_name
       FROM sale_items si
       JOIN sales s ON si.sale_id = s.id
       JOIN users u ON s.cashier_id = u.id

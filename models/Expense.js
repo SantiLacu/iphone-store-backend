@@ -23,6 +23,16 @@ const Expense = {
 
   // Find expenses by date range
   findByDateRange: async (startDate, endDate) => {
+    // If no date range provided, return all expenses (no filter)
+    if (!startDate && !endDate) {
+      const query = `
+        SELECT * FROM daily_expenses 
+        ORDER BY expense_date DESC, created_at DESC;
+      `;
+      const result = await pool.query(query);
+      return result.rows;
+    }
+
     const query = `
       SELECT * FROM daily_expenses 
       WHERE expense_date BETWEEN $1 AND $2

@@ -1,4 +1,5 @@
 const SaleService = require('../services/SaleService');
+const DashboardController = require('../controllers/DashboardController');
 
 const SaleController = {
   create: async (req, res, next) => {
@@ -8,6 +9,11 @@ const SaleController = {
         cashier_id: req.user.userId
       };
       const sale = await SaleService.createSale(saleData);
+      // Broadcast the new sale to all connected SSE clients so metrics update in real-time
+      DashboardController.broadcast({
+        type: 'saleCreated',
+        sale: sale
+      });
       res.status(201).json({
         success: true,
         message: 'Venta creada exitosamente',
