@@ -55,22 +55,18 @@ app.use('/api/dashboard', dashboardRoutes);
 // Serve frontend static files (after all API routes)
 // Serve from frontend root to see live changes during development
 // Static files with no-cache for JS modules to avoid stale code in browser
-const staticOptions = { maxAge: 0 };
-app.use(express.static(path.join(__dirname, '../frontend'), staticOptions));
+// Archivos estáticos deshabilitados para backend como API REST en Render
+// const staticOptions = { maxAge: 0 };
+// app.use(express.static(path.join(__dirname, '../frontend'), staticOptions));
+// app.use('/modules', express.static(path.join(__dirname, '../frontend/modules'), staticOptions));
+// app.use('/styles', express.static(path.join(__dirname, '../frontend/styles')));
 
-// Serve modules directory for ES modules
-app.use('/modules', express.static(path.join(__dirname, '../frontend/modules'), staticOptions));
-
-// Serve styles directory
-app.use('/styles', express.static(path.join(__dirname, '../frontend/styles')));
-
-// SPA fallback — return index.html for all non-API routes
-app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/')) {
-    return res.status(404).json({ success: false, message: 'API route not found' });
-  }
-  res.sendFile(path.join(__dirname, '../frontend/index.html'));
-});
+// app.get('*', (req, res) => {
+//   if (req.path.startsWith('/api/')) {
+//     return res.status(404).json({ success: false, message: 'API route not found' });
+//   }
+//   res.sendFile(path.join(__dirname, '../frontend/index.html'));
+// });
 
 // Error handling middleware (must be last)
 app.use(errorHandler);
