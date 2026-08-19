@@ -19,6 +19,7 @@ const PORT = process.env.PORT || 3000;
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:3000',
+  'https://beraistore.netlify.app',
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
@@ -27,15 +28,18 @@ const corsOptions = {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
-      callback(new Error('Origen no permitido por CORS'));
+      callback(null, false);
     }
   },
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 };
 
 // Middleware
-app.use(helmet());
 app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -51,22 +55,6 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/sales', saleRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/dashboard', dashboardRoutes);
-
-// Serve frontend static files (after all API routes)
-// Serve from frontend root to see live changes during development
-// Static files with no-cache for JS modules to avoid stale code in browser
-// Archivos estáticos deshabilitados para backend como API REST en Render
-// const staticOptions = { maxAge: 0 };
-// app.use(express.static(path.join(__dirname, '../frontend'), staticOptions));
-// app.use('/modules', express.static(path.join(__dirname, '../frontend/modules'), staticOptions));
-// app.use('/styles', express.static(path.join(__dirname, '../frontend/styles')));
-
-// app.get('*', (req, res) => {
-//   if (req.path.startsWith('/api/')) {
-//     return res.status(404).json({ success: false, message: 'API route not found' });
-//   }
-//   res.sendFile(path.join(__dirname, '../frontend/index.html'));
-// });
 
 // Error handling middleware (must be last)
 app.use(errorHandler);
